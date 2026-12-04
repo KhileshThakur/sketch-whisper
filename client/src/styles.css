@@ -57,3 +57,4 @@ input[type=range]{padding:0;width:90px;accent-color:var(--blue)}
 
 .timeset{display:flex;flex-direction:column;gap:6px}.timeset label{display:flex;flex-direction:column;font-weight:700;gap:4px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{padding:2px 9px;font-size:.9rem}
+.voice{padding:8px 14px;margin-bottom:14px}.voice .row,.voice{margin-top:0}.audios{position:absolute;width:0;height:0;overflow:hidden}

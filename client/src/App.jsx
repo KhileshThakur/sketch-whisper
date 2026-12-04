@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import DrawPad, { Thumb } from './Canvas.jsx';
 import { useVoice } from './voice.js';
@@ -9,6 +9,27 @@ const uid = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36
 const pid = (() => { let p = LS.getItem('sw_pid'); if (!p) { p = uid(); LS.setItem('sw_pid', p); } return p; })();
 const ord = (n) => n + ['th', 'st', 'nd', 'rd'][n % 10 > 3 || Math.floor((n % 100) / 10) === 1 ? 0 : n % 10];
 const LV = { simple: 'Simple', medium: 'Medium', hard: 'Hard' };
+
+function RemoteAudio({ stream, muted }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const a = ref.current; if (!a) return;
+    if (a.srcObject !== stream) a.srcObject = stream;
+    a.muted = muted; a.play?.().catch(() => {});
+  }, [stream, muted]);
+  return <audio ref={ref} className="remote" autoPlay playsInline />;
+}
+
+function VoiceBar({ voice }) {
+  return (
+    <div className="voice card row">
+      <button className={voice.micOn ? 'on' : ''} onClick={() => voice.setMicOn(!voice.micOn)}>{voice.micOn ? '🎙 Mic on' : '🔇 Mic muted'}</button>
+      <button className={voice.soundOn ? 'on' : ''} onClick={() => voice.setSoundOn(!voice.soundOn)}>{voice.soundOn ? '🔊 Sound on' : '🔈 Sound off'}</button>
+      <span className="note">Open voice chat for everyone, all game long. Headphones stop echo.</span>
+      {voice.status && <span className="note warn">{voice.status}</span>}
+    </div>
+  );
+}
 
 function useLeft(v) {
   const end = useRef(0), [left, setLeft] = useState(Math.ceil(v.remaining / 1000));
@@ -34,6 +55,8 @@ function NumField({ value, min, max, onCommit, disabled }) {
 
 export default function App() {
   const [v, setV] = useState(null), [err, setErr] = useState(''), [online, setOnline] = useState(socket.connected);
+  const peerIds = useMemo(() => (v ? v.players.filter((p) => p.connected && p.id !== v.me).map((p) => p.id).sort() : []), [v]);
+  const voice = useVoice(socket, v?.me, peerIds);
 
   useEffect(() => {
     const onState = (s) => setV(s);
@@ -72,6 +95,8 @@ export default function App() {
         <div className="logo">Sketch Whisper</div>
         {v && <button onClick={leave}>Leave room</button>}
       </header>
+      {v && <VoiceBar voice={voice} />}
+      <div className="audios">{Object.entries(voice.streams).map(([id, st]) => <RemoteAudio key={id} stream={st} muted={!voice.soundOn} />)}</div>
       {body}
     </div>
   );
@@ -184,34 +209,28 @@ function Bar({ v, left, label }) {
 function Play({ v }) {
   const isD = v.describerId === v.me, collecting = v.phase === 'collecting', done = v.done.includes(v.me);
   const latest = useRef([]), left = useLeft(v);
-  const voice = useVoice(socket, v.me, v.describerId, v.turnNo);
   const dn = v.players.find((p) => p.id === v.describerId)?.name;
   useEffect(() => { if (collecting && !isD && !done) socket.emit('draw:submit', { ops: latest.current }); }, [collecting]);
   return (
     <div className="grid">
       <div>
         <Bar v={v} left={left} label={collecting ? 'Time is up. Collecting drawings…' : ''} />
-        <audio ref={voice.audioRef} autoPlay playsInline />
         {isD ? (
           <div className="card">
             <h2>You are describing. Only you can see this.</h2>
             <Thumb ops={v.diagram} />
             <p className="note">Describe it with words only: which shapes, how big, and where each one sits. Don't share your screen.</p>
             <div className="row">
-              <button className={voice.micOn ? 'on' : ''} onClick={() => voice.setMicOn(!voice.micOn)}>{voice.micOn ? '🎙 Mic on' : '🔇 Mic muted'}</button>
               <button disabled={collecting} onClick={() => socket.emit('turn:end')}>End turn early</button>
             </div>
-            {voice.status && <p className="note warn">{voice.status}</p>}
           </div>
         ) : (
           <div className="card">
             <h2>{dn} is describing. Listen and draw.</h2>
             <DrawPad disabled={done || collecting} onOps={(o) => { latest.current = o; }} />
             <div className="row">
-              <button className={voice.soundOn ? 'on' : ''} onClick={() => voice.setSoundOn(!voice.soundOn)}>{voice.soundOn ? '🔊 Sound on' : '🔈 Sound off'}</button>
               <button className="primary" disabled={done || collecting} onClick={() => socket.emit('draw:submit', { ops: latest.current })}>{done ? 'Submitted ✔' : "I'm done"}</button>
             </div>
-            {voice.status && <p className="note warn">{voice.status}</p>}
           </div>
         )}
       </div>

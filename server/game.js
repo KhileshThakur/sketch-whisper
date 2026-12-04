@@ -235,11 +235,11 @@ export function attach(server) {
       if (r && r.hostId === pid) next(r);
     });
 
-    // WebRTC signalling relay (voice goes describer -> drawers, peer to peer).
+    // WebRTC signalling relay for the group voice chat (audio itself is peer to peer).
     socket.on('rtc:signal', (d = {}) => {
       const { r, pid } = ctx();
       const to = r?.players.get(d.to);
-      if (!to?.connected || (pid !== r.describerId && d.to !== r.describerId)) return;
+      if (!to?.connected || d.to === pid) return;
       io.to(to.sid).emit('rtc:signal', { from: pid, data: d.data });
     });
   });
